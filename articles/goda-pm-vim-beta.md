@@ -3,7 +3,7 @@ title: "goda-pm.vim: goda.vim のためのプラグインマネージャー"
 emoji: "📦"
 type: "tech"
 topics: ["vim", "neovim", "go"]
-published: false
+published: true
 ---
 
 ## 始めに
@@ -155,6 +155,8 @@ repo = 'Shougo/goda-pm.vim'
 hook_post_update = 'call goda_pm#build()'
 ```
 
+Windows では、動いている exe は削除も上書きもできません。別の Vim がバイナリを使っているときなどに備えて、`goda#build()` は古いバイナリを `{bin}.old{n}` という名前に変えてから新しいものと入れ替えます。古いものは、使われなくなった後のビルドで消えます。バイナリの横に `.old` のファイルが残っていても、気にしなくて大丈夫です。
+
 バイナリがバージョンチェックで拒否されたときのメッセージも変わります。`g:goda#workspace` があれば、`go get -u` ではなく `call goda_fi#build()` のようにビルドの関数を案内します。
 
 ### ローカルで開発している goda.vim プラグインも恩恵を受ける
@@ -162,6 +164,18 @@ hook_post_update = 'call goda_pm#build()'
 例えば goda-pm-ext の `ext/local` でローカルにある開発中のプラグインを使っている場合、そのディレクトリも `g:goda#workspace` に入ります。開発中のプラグインを書き換えて `goda_xxx#build()` すれば、その変更がそのままバイナリに入ります。
 
 go.work に入るのは、設定が require しているモジュールだけです。関係のないプラグインの `go.mod` が壊れていても、ビルドには影響しません。
+
+### go.mod が要らなくなるわけではない
+
+go.work はバイナリの横に書き出されます。設定のディレクトリには置かれません。そのため、設定の `go.mod` は自動では更新されませんし、`goda#build()` 以外の場面では今も `go.mod` のバージョンが使われます。
+
+`go.mod` のバージョンは「これ以上ならビルドできる」という下限の意味になります。日常の更新で上げる必要はありませんが、次の場面では `go.mod` が使われます。
+
+- **gopls や、設定のディレクトリで直接実行する go コマンド**（`go build`、`go vet` など）。go.work を見ないので、インストール済みのプラグインにしかない新しい API を使うと、`goda#build()` は通るのにエディタではエラーになります。このときは `go get -u` で `go.mod` を上げるか、gopls の環境変数 `GOWORK` にバイナリの横の go.work を渡します。
+- **最初のビルド**。プラグインをインストールする前は `g:goda#workspace` が空なので、`go.mod` のバージョンでビルドされます。
+- **まだ require していないプラグインを import したとき**。go.work に入るのは require しているモジュールだけです。`goda#build()` が最初に実行する `go mod tidy` が最新のリリースで require を足しますが、使いたい API がまだリリースされていなければ失敗します。そのときは require を手で書きます。
+
+詳しくは `:help g:goda#workspace` を見てください。
 
 ## goda-pm.vim の使用方法
 
@@ -263,6 +277,8 @@ go get github.com/Shougo/goda-pm-ext@latest
 go get github.com/Shougo/goda-pm-ext-lazy.vim@latest
 go mod tidy
 ```
+
+ここで `go get` したバージョンは最初のビルドに使われる下限です。その後のプラグインの更新では、前述のとおり `go get -u` は要りません（「go.mod が要らなくなるわけではない」を参照）。
 
 ### 最初の起動
 
